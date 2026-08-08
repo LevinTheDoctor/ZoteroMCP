@@ -40,5 +40,8 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
-  }
+  },
+
+  // The example config is a template for users to copy to `config.ts`; don't compile it.
+  "exclude": ["src/config.example.ts"],
 }

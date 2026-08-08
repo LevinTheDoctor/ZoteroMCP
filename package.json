@@ -1,24 +1,44 @@
 {
-  "devDependencies": {
-    "@types/node": "^25.5.2",
-    "typescript": "^6.0.2"
-  },
   "name": "zoteromcp",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "undici-types": "^7.18.2",
-    "zod": "^4.3.6"
+  "version": "0.2.0",
+  "description": "MCP server that connects Claude to your local Zotero library (read & write) via the Zotero local HTTP API.",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "zoteromcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "src/config.example.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
   },
   "scripts": {
     "build": "tsc",
-    "dev": "node --loader ts-node/esm src/index.ts",
+    "start": "node dist/index.js",
+    "dev": "tsc && node dist/index.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module"
+  "keywords": [
+    "zotero",
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "reference-manager",
+    "bibliography",
+    "citations"
+  ],
+  "author": "Levin Rüßmann",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "typescript": "^7.0.2"
+  }
 }
