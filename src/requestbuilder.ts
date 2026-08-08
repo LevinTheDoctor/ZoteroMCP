@@ -1,8 +1,9 @@
 // src/requestbuilder.ts
 //
 // Small typed HTTP client for the Zotero local API. Handles query-string building, the
-// request timeout from config, the `Zotero-API-Version` header, write authentication via the
-// local API key, JSON-vs-text response detection, and rich error messages.
+// request timeout from config, the `Zotero-API-Version` header, the `Zotero-Server-ID`
+// handshake (Zotero 10+), write authentication via the local API key, JSON-vs-text response
+// detection, and rich error messages.
 
 import { API_CONFIG } from "./config.js";
 
@@ -22,6 +23,11 @@ export interface RequestOptions {
   body?: unknown; // objects are JSON-encoded; strings are sent verbatim
   headers?: Record<string, string>;
   auth?: AuthMode;
+  // Internal: skip the server-ID header even on writes (used by the bootstrap GET that
+  // discovers the server ID itself).
+  noServerId?: boolean;
+  // Internal: mark a request as already retried after a 412 so we don't loop forever.
+  _retried412?: boolean;
 }
 
 export interface ZoteroResponse<T = unknown> {
@@ -33,6 +39,38 @@ export interface ZoteroResponse<T = unknown> {
 }
 
 const WRITE_METHODS = new Set<HttpMethod>(["POST", "PUT", "PATCH", "DELETE"]);
+
+// ---------------------------------------------------------------------------
+// Zotero-Server-ID handling (Zotero 10+).
+//
+// Every local API response includes a `Zotero-Server-ID` header identifying the running
+// Zotero instance. Write requests (including POST /api/local/authorize) MUST send it back
+// in a `Zotero-Server-ID` request header, or the server returns `428 Precondition Required`.
+// A `412 Precondition Failed` means our cached ID belongs to a different Zotero instance, so
+// we discard it, refetch, and retry. We attach the header on reads too (optional but safe),
+// which lets us detect a switched instance early.
+// ---------------------------------------------------------------------------
+let cachedServerId: string | undefined;
+
+/** Return the cached server ID, fetching it from `GET /api/` on first use. */
+export async function getServerId(): Promise<string> {
+  if (cachedServerId) return cachedServerId;
+  const res = await request<unknown>("/", { method: "GET", auth: "none", noServerId: true });
+  const id = res.headers.get("Zotero-Server-ID");
+  if (!id) {
+    throw new Error(
+      "The running Zotero did not return a `Zotero-Server-ID` header. Local write " +
+        "support requires Zotero 10 or newer; see the README.",
+    );
+  }
+  cachedServerId = id;
+  return id;
+}
+
+/** Force a refetch on the next `getServerId()` call (used after a 412). */
+function invalidateServerId(): void {
+  cachedServerId = undefined;
+}
 
 function buildUrl(path: string, query?: QueryParams): string {
   const url = new URL(API_CONFIG.baseUrl.replace(/\/$/, "") + path);
@@ -105,6 +143,21 @@ export async function request<T = unknown>(
     }
   }
 
+  // Resolve the Zotero-Server-ID (Zotero 10+). Writes require it; reads send it too so we
+  // detect a switched instance early. The bootstrap call (noServerId) skips it.
+  if (!options.noServerId) {
+    try {
+      const id = await getServerId();
+      headers["Zotero-Server-ID"] = id;
+    } catch {
+      // On Zotero <10 there is no server ID; reads must still work without it.
+      if (WRITE_METHODS.has(method)) throw new Error(
+        "Could not determine the Zotero-Server-ID required for write requests. " +
+          "Local write support requires Zotero 10 or newer.",
+      );
+    }
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_CONFIG.timeout);
 
@@ -128,6 +181,17 @@ export async function request<T = unknown>(
     );
   } finally {
     clearTimeout(timer);
+  }
+
+  // Capture the server ID from any response (keeps the cache fresh on reads).
+  const responseServerId = response.headers.get("Zotero-Server-ID");
+  if (responseServerId) cachedServerId = responseServerId;
+
+  // 412 Precondition Failed: our cached server ID belongs to a different Zotero instance.
+  // Discard it, refetch, and retry the request once with the fresh ID.
+  if (response.status === 412 && !options.noServerId && !options._retried412) {
+    invalidateServerId();
+    return request<T>(path, { ...options, _retried412: true });
   }
 
   if (!response.ok) {

@@ -169,13 +169,20 @@ async function getObjectVersion(
   throw new Error(`Could not read the current version of ${kind} ${key}.`);
 }
 
-// Best-effort local write authorization. The exact request contract is version-dependent and
-// not fully documented, so we POST the application name and return Zotero's raw response; the
-// user completes any prompt in Zotero and copies the resulting key into config.ts.
-export const authorizeLocal = (application: string) =>
-  request(`/local/authorize`, {
+// Local write authorization (Zotero 10+). The client POSTs its application name to
+// `/local/authorize`; Zotero shows a confirmation dialog and, on approval, returns a key.
+// The `Zotero-Server-ID` header required for this write is attached automatically by the
+// request builder. The returned key is single-use unless the user picks "Always Allow"
+// (`remember: true`); callers should be prepared to re-authorize on a `401` from a write.
+export interface AuthorizeResponse {
+  key: string;
+  remember: boolean;
+}
+
+export const authorizeLocal = (appName: string) =>
+  request<AuthorizeResponse>(`/local/authorize`, {
     method: "POST",
-    body: { application },
+    body: { appName },
     auth: "none",
   });
 

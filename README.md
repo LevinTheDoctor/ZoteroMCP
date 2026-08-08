@@ -18,8 +18,8 @@ never leaves your machine.
   RIS, CSL-JSON, MODS, TEI, CSV, and more.
 - **Saved searches** — list saved searches and the items that match them.
 - **Metadata** — list item types, fields, and creator types.
-- **Write (optional)** — create/update/delete items and collections and delete tags. Requires a
-  local API key (see [Write access](#write-access)).
+- **Write (optional)** — create/update/delete items and collections and delete tags. Requires
+  **Zotero 10+** and a local API key (see [Write access](#write-access)).
 
 ---
 
@@ -29,8 +29,9 @@ never leaves your machine.
 - [Node.js](https://nodejs.org/) 20 or newer (check with `node --version`).
 - This project cloned locally.
 
-> **Read** access works on any Zotero with the local API. **Write** access requires a Zotero
-> version with local write support plus a local API key.
+> **Read** access works on any Zotero with the local API (Zotero 7+). **Write** access
+> requires **Zotero 10 or newer** — local write support and the `POST /api/local/authorize`
+> endpoint were introduced in Zotero 10. On Zotero 9 and earlier, write tools are unavailable.
 
 ---
 
@@ -186,18 +187,23 @@ Restart Claude Desktop. The Zotero tools will appear.
 ## Write access
 
 Write operations require a **local API key**, which is separate from a zotero.org web key and is
-granted at runtime.
+granted at runtime. Local write support and the `POST /api/local/authorize` endpoint are
+available in **Zotero 10 and newer**; on Zotero 9 and earlier, `authorize` returns `404` and
+write tools are unavailable.
 
 1. Run the `authorize` tool (or ask Claude to “authorize Zotero writes”).
-2. Approve the prompt that appears in Zotero.
+2. Approve the prompt that appears in Zotero — choose **“Always Allow”** for a reusable key,
+   or **“Allow”** for a single-use key.
 3. Copy the returned key into `apiKey` in `src/config.ts` and rebuild (`npm run build`).
 
-Until a key is configured, write tools return a clear error and make no changes. Version
-conflicts (`412`) are avoided automatically — the server fetches the current version before each
-update/delete.
+The key is **single-use** unless you selected “Always Allow” (`remember: true`). If a write
+returns `401 Unauthorized`, run `authorize` again to obtain a fresh key. Until a key is
+configured, write tools return a clear error and make no changes. Version conflicts (`412`) are
+avoided automatically — the server fetches the current version before each update/delete.
 
-> The exact local authorization handshake depends on your Zotero version. If `authorize` doesn't
-> return a key on your setup, obtain a local API key through Zotero and set `apiKey` manually.
+> The local API also sends a `Zotero-Server-ID` header identifying the running Zotero instance.
+> This server attaches it to write requests automatically (required by Zotero 10) and refreshes
+> it on a `412`, so switched instances are handled transparently.
 
 ---
 

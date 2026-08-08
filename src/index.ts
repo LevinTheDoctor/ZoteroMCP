@@ -427,14 +427,16 @@ server.registerTool(
   {
     title: "Authorize local writes",
     description:
-      "Request a local API key for write access. Approve the prompt in Zotero, then copy the " +
-      "returned key into `apiKey` in src/config.ts. Availability depends on your Zotero version.",
+      "Request a local API key for write access (Zotero 10+). Approve the prompt in Zotero, " +
+      "then copy the returned key into `apiKey` in src/config.ts. If you choose \"Always Allow\" " +
+      "in Zotero the key is reusable; otherwise it is single-use and a `401` from a write means " +
+      "you need to authorize again.",
     inputSchema: {
-      application: z.string().default("ZoteroMCP")
+      appName: z.string().default("ZoteroMCP")
         .describe("Application name shown in the Zotero authorization prompt."),
     },
   },
-  async ({ application }) => run(() => api.authorizeLocal(application)),
+  async ({ appName }) => run(() => api.authorizeLocal(appName)),
 );
 
 server.registerTool(
